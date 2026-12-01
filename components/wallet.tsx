@@ -24,7 +24,7 @@ import {
   signOut,
   type User,
 } from "@/lib/api"
-import { formatBalance, type BalanceUnit } from "@/lib/money"
+import { balanceInWords, formatBalance, type BalanceUnit } from "@/lib/money"
 import { cn } from "@/lib/utils"
 
 const sessionKey = ["session"]
@@ -217,6 +217,9 @@ function Accounts({ user }: { user: User }) {
               </div>
               <p className="mt-2 font-serif text-4xl tracking-tight break-all tabular-nums sm:text-5xl">
                 {formatBalance(selected.balancePaise, balanceUnit)}
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-[#c0ddd3] first-letter:uppercase">
+                {balanceInWords(selected.balancePaise)}
               </p>
               <div className="mt-8 flex items-end justify-between gap-3 border-t border-white/20 pt-4">
                 <div className="min-w-0">
