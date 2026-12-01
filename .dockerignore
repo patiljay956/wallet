@@ -1,0 +1,16 @@
+node_modules
+dist
+src/generated
+uploads
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.agents
+docs
+docker-compose*.yml
+Dockerfile*
+.dockerignore
+*.log
+.DS_Store
