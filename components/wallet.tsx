@@ -10,6 +10,7 @@ import {
   Plus,
   Wallet as WalletIcon,
 } from "lucide-react"
+import { AdminPanel } from "@/components/admin-panel"
 import { AuthForm } from "@/components/auth-form"
 import { MoneyForm } from "@/components/money-form"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -31,6 +32,7 @@ const sessionKey = ["session"]
 
 export function Wallet() {
   const queryClient = useQueryClient()
+  const [showAdmin, setShowAdmin] = useState(false)
   const session = useQuery({
     queryKey: sessionKey,
     queryFn: getSession,
@@ -39,11 +41,16 @@ export function Wallet() {
   const logout = useMutation({
     mutationFn: signOut,
     onSuccess: () => {
+      setShowAdmin(false)
       queryClient.removeQueries({ queryKey: ["accounts"] })
+      queryClient.removeQueries({ queryKey: ["wallet-admin"] })
       queryClient.removeQueries({ queryKey: ["transfer-quote"] })
       queryClient.setQueryData(sessionKey, null)
     },
   })
+
+  const canAdmin =
+    session.data?.role === "ADMIN" || session.data?.role === "SUPER_ADMIN"
 
   return (
     <div className="min-h-svh bg-sidebar text-foreground">
@@ -60,6 +67,15 @@ export function Wallet() {
               <span className="truncate text-sm text-muted-foreground">
                 {session.data.name}
               </span>
+              {canAdmin && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowAdmin(!showAdmin)}
+                >
+                  {showAdmin ? "Wallet" : "Admin"}
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -93,7 +109,11 @@ export function Wallet() {
             </AlertDescription>
           </Alert>
         ) : session.data ? (
-          <Accounts key={session.data.id} user={session.data} />
+          canAdmin && showAdmin ? (
+            <AdminPanel />
+          ) : (
+            <Accounts key={session.data.id} user={session.data} />
+          )
         ) : (
           <div className="grid items-start gap-8 md:grid-cols-[1fr_380px] md:gap-20 md:pt-12">
             <div className="md:pt-10">

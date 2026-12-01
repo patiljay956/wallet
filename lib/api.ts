@@ -8,7 +8,12 @@ export class ApiError extends Error {
   }
 }
 
-export type User = { id: string; name: string; username: string }
+export type User = {
+  id: string
+  name: string
+  username: string
+  role: "USER" | "ADMIN" | "SUPER_ADMIN"
+}
 export type Account = { id: string; balancePaise: string }
 export type Credentials = { identifier: string; password: string }
 export type Registration = {
@@ -19,7 +24,12 @@ export type Registration = {
 }
 
 type Session = { user: User; token: string }
-type ApiOptions = { body?: object; key?: string; token?: string }
+type ApiOptions = {
+  body?: object
+  key?: string
+  token?: string
+  method?: "PATCH"
+}
 
 let accessToken: string | undefined
 let refreshRequest: Promise<Session> | undefined
@@ -31,7 +41,7 @@ async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
   if (options.key) headers.set("Idempotency-Key", options.key)
 
   const response = await fetch(`/api${path}`, {
-    method: options.body ? "POST" : "GET",
+    method: options.method ?? (options.body ? "POST" : "GET"),
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
     cache: "no-store",
@@ -144,3 +154,50 @@ export const getTransferQuote = (amountPaise: number) =>
   authenticatedRequest<TransferQuote>(
     `/wallet/transfers/quote?amountPaise=${amountPaise}`
   )
+
+export type FeeMode = "NONE" | "FIXED" | "PERCENTAGE"
+export type FeeSetting = { mode: FeeMode; value: string }
+type Pagination = {
+  page: number
+  totalPages: number
+  hasNextPage: boolean
+  hasPreviousPage: boolean
+}
+export type AdminWalletAccount = Account & {
+  owner: Pick<User, "id" | "name" | "username"> & {
+    email: string
+    status: string
+  }
+}
+export type AdminWalletTransaction = TransferQuote & {
+  id: string
+  kind: "TRANSFER" | "DEPOSIT"
+  actorId: string
+  fromAccountId: string | null
+  toAccountId: string
+  createdAt: string
+}
+
+export const listAdminAccounts = (page: number, search: string) =>
+  authenticatedRequest<{ items: AdminWalletAccount[]; pagination: Pagination }>(
+    `/admin/wallet/accounts?${new URLSearchParams({ page: String(page), search })}`
+  )
+
+export const listAdminTransactions = (page: number, accountId?: string) => {
+  const query = new URLSearchParams({ page: String(page) })
+  if (accountId) query.set("accountId", accountId)
+  return authenticatedRequest<{
+    items: AdminWalletTransaction[]
+    pagination: Pagination
+    totalFeesPaise: string
+  }>(`/admin/wallet/transactions?${query}`)
+}
+
+export const getFeeSetting = () =>
+  authenticatedRequest<FeeSetting>("/admin/wallet/fee")
+
+export const updateFeeSetting = (body: { mode: FeeMode; value: number }) =>
+  authenticatedRequest<FeeSetting>("/admin/wallet/fee", {
+    method: "PATCH",
+    body,
+  })
