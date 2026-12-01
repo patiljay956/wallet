@@ -2,6 +2,18 @@
 
 A full-stack wallet service for creating accounts, adding simulated funds, and transferring money in Indian rupees. PostgreSQL stores balances, transaction history, and idempotency keys. All money calculations use integer paise.
 
+## Live demo
+
+- [Wallet app on Vercel](https://wallet-ten-khaki.vercel.app/)
+- [Backend API on Render](https://wallet-99gs.onrender.com/)
+- [Backend and database readiness](https://wallet-99gs.onrender.com/api/health/ready)
+
+The backend runs on Render's free tier and sleeps after inactivity. Please allow about **40–50 seconds** for the first request while it wakes up.
+
+### Admin demo
+
+Sign in with `admin@example.com` and the password shared privately with reviewers. Open **Admin** in the header to view accounts, transaction history, and transfer fee settings.
+
 ## Features
 
 - Register or sign in, create multiple wallet accounts, and check their balances. Switch between rupees and paise, or read the selected balance in words.
