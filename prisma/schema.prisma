@@ -43,6 +43,7 @@ model User {
   tokensValidAfter DateTime? @map("tokens_valid_after") @db.Timestamptz(6)
 
   walletAccounts WalletAccount[]
+  walletMutations WalletMutation[]
   refreshTokens RefreshToken[]
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -107,4 +108,16 @@ model WalletAccount {
 
   @@index([userId])
   @@map("wallet_accounts")
+}
+
+model WalletMutation {
+  userId      String   @map("user_id") @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key         String   @db.VarChar(128)
+  fingerprint String   @db.Char(64)
+  response    Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([userId, key])
+  @@map("wallet_mutations")
 }

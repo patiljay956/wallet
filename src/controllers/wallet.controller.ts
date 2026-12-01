@@ -2,9 +2,11 @@ import type { Request, Response } from "express";
 import { prisma } from "../config/prisma.js";
 import { ApiError } from "../utils/api-error.js";
 import { ApiResponse } from "../utils/api-response.js";
+import { runWalletMutation } from "../utils/wallet-mutation.js";
 import {
     accountParamsSchema,
     depositSchema,
+    idempotencyKeySchema,
     transferSchema,
 } from "../validators/wallet.validator.js";
 
@@ -24,11 +26,14 @@ const assertCanCredit = (account: WalletAccount, amount: bigint) => {
 };
 
 export const createAccount = async (req: Request, res: Response) => {
-    const account = await prisma.walletAccount.create({
-        data: { userId: req.user!.id },
+    const userId = req.user!.id;
+    const key = idempotencyKeySchema.parse(req.get("Idempotency-Key"));
+    const data = await runWalletMutation(userId, key, ["create-account"], async (tx) => {
+        const account = await tx.walletAccount.create({ data: { userId } });
+        return accountResponse(account);
     });
 
-    res.status(201).json(new ApiResponse(accountResponse(account), "Account created"));
+    res.status(201).json(new ApiResponse(data, "Account created"));
 };
 
 export const getBalance = async (req: Request, res: Response) => {
@@ -47,7 +52,9 @@ export const deposit = async (req: Request, res: Response) => {
     const amount = BigInt(amountPaise);
     const userId = req.user!.id;
 
-    const account = await prisma.$transaction(async (tx) => {
+    const key = idempotencyKeySchema.parse(req.get("Idempotency-Key"));
+
+    const data = await runWalletMutation(userId, key, ["deposit", accountId, amountPaise], async (tx) => {
         const [current] = await tx.$queryRaw<WalletAccount[]>`
             SELECT id, user_id AS "userId", balance_paise AS "balancePaise"
             FROM wallet_accounts
@@ -57,13 +64,14 @@ export const deposit = async (req: Request, res: Response) => {
         if (!current) throw new ApiError(404, "Account not found");
         assertCanCredit(current, amount);
 
-        return tx.walletAccount.update({
+        const account = await tx.walletAccount.update({
             where: { id: accountId },
             data: { balancePaise: { increment: amount } },
         });
+        return accountResponse(account);
     });
 
-    res.json(new ApiResponse(accountResponse(account), "Deposit completed"));
+    res.json(new ApiResponse(data, "Deposit completed"));
 };
 
 export const transfer = async (req: Request, res: Response) => {
@@ -71,34 +79,41 @@ export const transfer = async (req: Request, res: Response) => {
     const amount = BigInt(amountPaise);
     const userId = req.user!.id;
 
-    const balances = await prisma.$transaction(async (tx) => {
-        // Acquire locks in the same order, including for transfers in opposite directions.
-        const accounts = await tx.$queryRaw<WalletAccount[]>`
-            SELECT id, user_id AS "userId", balance_paise AS "balancePaise"
-            FROM wallet_accounts
-            WHERE id IN (${fromAccountId}::uuid, ${toAccountId}::uuid)
-            ORDER BY id
-            FOR UPDATE
-        `;
-        const source = accounts.find(({ id }) => id === fromAccountId);
-        const destination = accounts.find(({ id }) => id === toAccountId);
-        if (!source || source.userId !== userId || !destination) {
-            throw new ApiError(404, "Account not found");
-        }
-        if (source.balancePaise < amount) throw new ApiError(409, "Insufficient funds");
-        assertCanCredit(destination, amount);
+    const key = idempotencyKeySchema.parse(req.get("Idempotency-Key"));
 
-        const from = await tx.walletAccount.update({
-            where: { id: fromAccountId },
-            data: { balancePaise: { decrement: amount } },
-        });
-        await tx.walletAccount.update({
-            where: { id: toAccountId },
-            data: { balancePaise: { increment: amount } },
-        });
+    const balances = await runWalletMutation(
+        userId,
+        key,
+        ["transfer", fromAccountId, toAccountId, amountPaise],
+        async (tx) => {
+            // Acquire locks in the same order, including for transfers in opposite directions.
+            const accounts = await tx.$queryRaw<WalletAccount[]>`
+                SELECT id, user_id AS "userId", balance_paise AS "balancePaise"
+                FROM wallet_accounts
+                WHERE id IN (${fromAccountId}::uuid, ${toAccountId}::uuid)
+                ORDER BY id
+                FOR UPDATE
+            `;
+            const source = accounts.find(({ id }) => id === fromAccountId);
+            const destination = accounts.find(({ id }) => id === toAccountId);
+            if (!source || source.userId !== userId || !destination) {
+                throw new ApiError(404, "Account not found");
+            }
+            if (source.balancePaise < amount) throw new ApiError(409, "Insufficient funds");
+            assertCanCredit(destination, amount);
 
-        return { from: accountResponse(from), toAccountId };
-    });
+            const from = await tx.walletAccount.update({
+                where: { id: fromAccountId },
+                data: { balancePaise: { decrement: amount } },
+            });
+            await tx.walletAccount.update({
+                where: { id: toAccountId },
+                data: { balancePaise: { increment: amount } },
+            });
+
+            return { from: accountResponse(from), toAccountId };
+        },
+    );
 
     res.json(new ApiResponse(balances, "Transfer completed"));
 };

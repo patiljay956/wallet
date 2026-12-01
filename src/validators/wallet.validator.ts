@@ -15,3 +15,8 @@ export const transferSchema = z.strictObject({
     path: ["toAccountId"],
     message: "Choose a different destination account",
 });
+
+export const idempotencyKeySchema = z
+    .string()
+    .regex(/^[A-Za-z0-9._:-]{1,128}$/, "Invalid Idempotency-Key header")
+    .optional();
