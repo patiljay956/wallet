@@ -14,3 +14,5 @@ export const adminRouter = Router();
 adminRouter.use("/users", requireSuperAdmin, userRoutes);
 adminRouter.use("/audit-logs", requireSuperAdmin, auditRoutes);
 adminRouter.use("/logs", requireSuperAdmin, logRoutes);
+
+export { default as walletRouter } from "./wallet.routes.js";

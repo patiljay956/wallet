@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
-import { adminRouter, authRouter, publicRouter } from "./routes/index.js";
+import { adminRouter, authRouter, publicRouter, walletRouter } from "./routes/index.js";
 import { requireAdmin, requireAuth } from "./middlewares/auth.middleware.js";
 import { errorHandler, notFound } from "./middlewares/error.middleware.js";
 import { requestLogger } from "./middlewares/request-logger.middleware.js";
@@ -54,6 +54,7 @@ app.use(express.json({ limit: process.env.JSON_BODY_LIMIT ?? "1mb" }));
 app.use(cookieParser());
 app.use("/api", apiLimiter);
 app.use("/api/auth", authRouter);
+app.use("/api/wallet", requireAuth, walletRouter);
 app.use(
   "/api/admin",
   requireAuth,
@@ -72,6 +73,7 @@ app.get("/", (_req, res) => {
     endpoints: {
       health: "/api/health",
       auth: "/api/auth",
+      wallet: "/api/wallet",
       admin: "/api/admin",
     },
   });

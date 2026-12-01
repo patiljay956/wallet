@@ -42,6 +42,7 @@ model User {
   // Access tokens issued before this moment are rejected (password reset, logout everywhere).
   tokensValidAfter DateTime? @map("tokens_valid_after") @db.Timestamptz(6)
 
+  walletAccounts WalletAccount[]
   refreshTokens RefreshToken[]
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -53,15 +54,6 @@ model User {
   @@map("users")
 }
 
-// Static pages (About, Contact, Privacy...). Banners and ogImage are
-// /uploads/pages/... paths or external URLs.
-// A block below a page's hero. `key` tells the website which layout to use
-// (e.g. "story-intro", "faq"); `items` holds cards, slides, gallery images or FAQs.
-// Contact page details next to the form. A single row (id 1), edited in the CMS.
-// One-time codes that confirm the contact form's email address before a
-// message is saved. Rows older than a day are removed when new codes are sent.
-// Choices in the contact form's Category dropdown.
-// A message sent from the website's contact form.
 // One row per refresh token (stored as a SHA-256 hash). Each refresh replaces
 // the token; reusing a replaced token revokes its whole family (stolen token).
 model RefreshToken {
@@ -82,12 +74,7 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
-// Website redirects. The website's server answers a request for fromPath
-// with statusCode and Location: toPath.
-// Manual changes to the generated sitemap.
-// Who changed what: one row per successful admin create, update, delete,
-// reorder, upload or unlock, and per login and logout. No foreign key, so a
-// row outlives the user it names.
+// Audit events retain actor information after a user is deleted.
 model AuditLog {
   id          String   @id @default(uuid()) @db.Uuid
   userId      String?  @map("user_id") @db.Uuid
@@ -110,4 +97,14 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([userId])
   @@map("audit_logs")
+}
+
+model WalletAccount {
+  id           String @id @default(uuid()) @db.Uuid
+  userId       String @map("user_id") @db.Uuid
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balancePaise BigInt @default(0) @map("balance_paise")
+
+  @@index([userId])
+  @@map("wallet_accounts")
 }
