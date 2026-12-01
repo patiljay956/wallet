@@ -5,7 +5,7 @@ import { ApiError } from "./api-error.js";
 
 type WalletTransaction = Pick<
     Prisma.TransactionClient,
-    "$queryRaw" | "walletAccount" | "walletMutation"
+    "$queryRaw" | "walletAccount" | "walletMutation" | "walletFeeSetting" | "walletTransaction"
 >;
 
 export const runWalletMutation = (
