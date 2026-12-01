@@ -21,6 +21,7 @@ before(async () => {
 });
 
 afterEach(async () => {
+    await prisma.walletTransaction.deleteMany({ where: { actorId: { in: testUserIds } } });
     await prisma.user.deleteMany({ where: { id: { in: testUserIds } } });
     testUserIds.length = 0;
 });
@@ -180,4 +181,82 @@ test("lists only the signed-in user's wallet accounts", async () => {
         owned.toAccountId,
     ].sort());
     assert.equal(data.find(({ id }) => id === owned.fromAccountId).balancePaise, "250");
+});
+
+test("requires the amount plus fee and records a single fee-bearing transfer", async () => {
+    const accounts = await createWalletPair(105);
+    const senderToken = token;
+    const admin = await prisma.user.update({
+        where: { id: testUserIds[0] },
+        data: { role: "ADMIN" },
+    });
+    const adminPath = baseUrl.replace("/api/wallet", "/api/admin/wallet");
+    const changeFee = async (mode, value) => {
+        const response = await fetch(adminPath + "/fee", {
+            method: "PATCH",
+            headers: { Authorization: `Bearer ${signToken(admin.id)}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ mode, value }),
+        });
+        assert.equal(response.status, 200);
+    };
+
+    try {
+        await changeFee("FIXED", 10);
+        await request("/transfers", {
+            body: { ...accounts, amountPaise: 100, expectedFeePaise: "10" },
+            expectedStatus: 409,
+        });
+        assert.equal(await balance(accounts.fromAccountId), "105");
+        assert.equal(await balance(accounts.toAccountId), "0");
+
+        // A quote remains safe if an admin changes the rule before submission.
+        const stale = await request("/transfers", {
+            body: { ...accounts, amountPaise: 95, expectedFeePaise: "9" },
+            expectedStatus: 409,
+        });
+        assert.equal(stale.details.code, "FEE_CHANGED");
+
+        const body = { ...accounts, amountPaise: 95, expectedFeePaise: "10" };
+        const key = randomUUID();
+        const [first, retry] = await Promise.all([
+            request("/transfers", { body, key }),
+            request("/transfers", { body, key }),
+        ]);
+        assert.deepEqual(first, retry);
+        assert.equal(first.data.totalPaise, "105");
+        assert.equal(await balance(accounts.fromAccountId), "0");
+        assert.equal(await balance(accounts.toAccountId), "95");
+
+        const response = await fetch(adminPath + "/transactions?accountId=" + accounts.fromAccountId, {
+            headers: { Authorization: `Bearer ${senderToken}` },
+        });
+        assert.equal(response.status, 200);
+        const { data } = await response.json();
+        assert.equal(data.items.filter(({ kind }) => kind === "TRANSFER").length, 1);
+        assert.equal(data.items.find(({ kind }) => kind === "TRANSFER").feePaise, "10");
+        assert.equal(data.totalFeesPaise, "10");
+
+        await changeFee("PERCENTAGE", 250);
+        // 2.5% of 20 paise is half a paisa, rounded up.
+        assert.deepEqual((await request("/transfers/quote?amountPaise=20")).data, {
+            amountPaise: "20", feePaise: "1", totalPaise: "21",
+        });
+    } finally {
+        await changeFee("NONE", 0);
+    }
+});
+
+test("wallet admin data and fee settings require an admin role", async () => {
+    await createWalletPair(100);
+    const adminPath = baseUrl.replace("/api/wallet", "/api/admin/wallet");
+    for (const path of ["/accounts", "/transactions", "/fee"]) {
+        const response = await fetch(adminPath + path, { headers: { Authorization: `Bearer ${token}` } });
+        assert.equal(response.status, 403);
+    }
+    const response = await fetch(adminPath + "/fee", {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "FIXED", value: 10 }),
+    });
+    assert.equal(response.status, 403);
 });
