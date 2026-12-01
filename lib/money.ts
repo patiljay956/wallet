@@ -6,8 +6,17 @@ const rupees = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 0,
 })
 
-export function formatBalance(balancePaise: string) {
+export type BalanceUnit = "rupees" | "paise"
+
+const paiseFormatter = new Intl.NumberFormat("en-IN")
+
+export function formatBalance(
+  balancePaise: string,
+  unit: BalanceUnit = "rupees"
+) {
   const paise = BigInt(balancePaise)
+  if (unit === "paise") return `${paiseFormatter.format(paise)} paise`
+
   return `${rupees.format(paise / paisePerRupee)}.${String(paise % paisePerRupee).padStart(2, "0")}`
 }
 

@@ -24,7 +24,7 @@ import {
   signOut,
   type User,
 } from "@/lib/api"
-import { formatBalance } from "@/lib/money"
+import { formatBalance, type BalanceUnit } from "@/lib/money"
 import { cn } from "@/lib/utils"
 
 const sessionKey = ["session"]
@@ -118,6 +118,7 @@ function Accounts({ user }: { user: User }) {
   const queryKey = ["accounts", user.id]
   const accounts = useQuery({ queryKey, queryFn: listAccounts })
   const [selectedId, setSelectedId] = useState<string>()
+  const [balanceUnit, setBalanceUnit] = useState<BalanceUnit>("rupees")
   const [copyStatus, setCopyStatus] = useState("")
   const pendingCreateKey = useRef<string | null>(null)
 
@@ -192,9 +193,30 @@ function Accounts({ user }: { user: User }) {
               aria-label="Selected account"
               className="rounded-xl bg-[#123b32] px-6 py-7 text-white sm:px-8"
             >
-              <p className="text-sm text-[#c0ddd3]">Available balance</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-[#c0ddd3]">Available balance</p>
+                <div
+                  role="group"
+                  aria-label="Balance unit"
+                  className="inline-flex rounded-lg border border-white/20 p-0.5"
+                >
+                  {(["rupees", "paise"] as const).map((unit) => (
+                    <Button
+                      key={unit}
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-pressed={balanceUnit === unit}
+                      onClick={() => setBalanceUnit(unit)}
+                      className="h-7 px-2 text-white capitalize hover:bg-white/10 hover:text-white aria-pressed:bg-white/20"
+                    >
+                      {unit}
+                    </Button>
+                  ))}
+                </div>
+              </div>
               <p className="mt-2 font-serif text-4xl tracking-tight break-all tabular-nums sm:text-5xl">
-                {formatBalance(selected.balancePaise)}
+                {formatBalance(selected.balancePaise, balanceUnit)}
               </p>
               <div className="mt-8 flex items-end justify-between gap-3 border-t border-white/20 pt-4">
                 <div className="min-w-0">
@@ -245,7 +267,7 @@ function Accounts({ user }: { user: User }) {
                         )}
                       </span>
                       <span className="text-right font-semibold break-all tabular-nums">
-                        {formatBalance(account.balancePaise)}
+                        {formatBalance(account.balancePaise, balanceUnit)}
                       </span>
                     </button>
                   </li>
