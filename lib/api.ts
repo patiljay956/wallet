@@ -1,7 +1,8 @@
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
-    message: string
+    message: string,
+    public readonly code?: string
   ) {
     super(message)
   }
@@ -40,7 +41,8 @@ async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
   if (!response.ok || result?.success !== true) {
     throw new ApiError(
       response.status,
-      result?.message ?? "Could not complete the request."
+      result?.message ?? "Could not complete the request.",
+      result?.details?.code
     )
   }
 
@@ -84,11 +86,11 @@ export async function signOut() {
   accessToken = undefined
 }
 
-async function walletRequest<T>(path: string, options: ApiOptions = {}) {
+async function authenticatedRequest<T>(path: string, options: ApiOptions = {}) {
   const token = accessToken ?? (await refreshSession()).token
 
   try {
-    return await request<T>(`/wallet${path}`, { ...options, token })
+    return await request<T>(path, { ...options, token })
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error
     // Another request may already have refreshed the rejected token.
@@ -96,17 +98,18 @@ async function walletRequest<T>(path: string, options: ApiOptions = {}) {
       accessToken && accessToken !== token
         ? accessToken
         : (await refreshSession()).token
-    return request<T>(`/wallet${path}`, { ...options, token: renewed })
+    return request<T>(path, { ...options, token: renewed })
   }
 }
 
-export const listAccounts = () => walletRequest<Account[]>("/accounts")
+export const listAccounts = () =>
+  authenticatedRequest<Account[]>("/wallet/accounts")
 
 export const createAccount = (key: string) =>
-  walletRequest<Account>("/accounts", { body: {}, key })
+  authenticatedRequest<Account>("/wallet/accounts", { body: {}, key })
 
 export const deposit = (accountId: string, amountPaise: number, key: string) =>
-  walletRequest<Account>(`/accounts/${accountId}/deposits`, {
+  authenticatedRequest<Account>(`/wallet/accounts/${accountId}/deposits`, {
     body: { amountPaise },
     key,
   })
@@ -115,10 +118,11 @@ export const transfer = (
   fromAccountId: string,
   toAccountId: string,
   amountPaise: number,
-  key: string
+  key: string,
+  expectedFeePaise: string
 ) =>
-  walletRequest("/transfers", {
-    body: { fromAccountId, toAccountId, amountPaise },
+  authenticatedRequest("/wallet/transfers", {
+    body: { fromAccountId, toAccountId, amountPaise, expectedFeePaise },
     key,
   })
 
@@ -129,3 +133,14 @@ export function retryWalletWrite(failures: number, error: Error) {
       (error instanceof ApiError && error.status >= 500))
   )
 }
+
+export type TransferQuote = {
+  amountPaise: string
+  feePaise: string
+  totalPaise: string
+}
+
+export const getTransferQuote = (amountPaise: number) =>
+  authenticatedRequest<TransferQuote>(
+    `/wallet/transfers/quote?amountPaise=${amountPaise}`
+  )

@@ -1,22 +1,35 @@
 "use client"
 
 import { useRef, useState, type FormEvent } from "react"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { deposit, retryWalletWrite, transfer } from "@/lib/api"
-import { toPaise } from "@/lib/money"
+import {
+  ApiError,
+  deposit,
+  getTransferQuote,
+  retryWalletWrite,
+  transfer,
+} from "@/lib/api"
+import { formatBalance, toPaise } from "@/lib/money"
 
-type Movement = { amountPaise: number; recipient: string; key: string }
+type Movement = {
+  amountPaise: number
+  recipient: string
+  key: string
+  feePaise: string
+}
 
 export function MoneyForm({
   accountId,
+  balancePaise,
   mode,
   onSuccess,
 }: {
   accountId: string
+  balancePaise: string
   mode: "deposit" | "transfer"
   onSuccess: () => Promise<void>
 }) {
@@ -26,12 +39,33 @@ export function MoneyForm({
   const [validation, setValidation] = useState("")
   const lastRequest = useRef<Movement | null>(null)
 
+  let parsedAmount: number | undefined
+  try {
+    parsedAmount = toPaise(amount)
+  } catch {
+    // Show validation on submit. Incomplete values do not request quotes.
+  }
+  const quote = useQuery({
+    queryKey: ["transfer-quote", parsedAmount],
+    queryFn: () => getTransferQuote(parsedAmount!),
+    enabled: sending && parsedAmount !== undefined,
+  })
+  const insufficient =
+    quote.data && BigInt(quote.data.totalPaise) > BigInt(balancePaise)
+
   const movement = useMutation({
-    mutationFn: async ({ amountPaise, recipient, key }: Movement) => {
-      if (sending) await transfer(accountId, recipient, amountPaise, key)
+    mutationFn: async ({ amountPaise, recipient, key, feePaise }: Movement) => {
+      if (sending)
+        await transfer(accountId, recipient, amountPaise, key, feePaise)
       else await deposit(accountId, amountPaise, key)
     },
     retry: retryWalletWrite,
+    onError: (error) => {
+      if (error instanceof ApiError && error.status < 500) {
+        lastRequest.current = null
+        if (error.code === "FEE_CHANGED") void quote.refetch()
+      }
+    },
     onSuccess: async () => {
       lastRequest.current = null
       setAmount("")
@@ -39,6 +73,17 @@ export function MoneyForm({
       await onSuccess()
     },
   })
+
+  // An uncertain response can be replayed with the original fee and key,
+  // even if the visible balance has already changed.
+  const canReplay =
+    movement.error !== null &&
+    retryWalletWrite(0, movement.error) &&
+    movement.variables?.amountPaise === parsedAmount &&
+    movement.variables?.recipient === recipient.trim().toLowerCase()
+  const quoteUnavailable = !quote.data || quote.isFetching || quote.isError
+  const blocked =
+    sending && !canReplay && (quoteUnavailable || Boolean(insufficient))
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -51,13 +96,17 @@ export function MoneyForm({
         throw new Error("Choose a different recipient account.")
       }
 
-      // Keep the same key when retrying an unchanged request after a lost reply.
+      if (blocked) return
       const previous = lastRequest.current
-      const key =
+      const next =
         previous?.amountPaise === amountPaise && previous.recipient === target
-          ? previous.key
-          : crypto.randomUUID()
-      const next = { amountPaise, recipient: target, key }
+          ? previous
+          : {
+              amountPaise,
+              recipient: target,
+              key: crypto.randomUUID(),
+              feePaise: quote.data?.feePaise ?? "0",
+            }
       lastRequest.current = next
       movement.mutate(next)
     } catch (error) {
@@ -94,6 +143,42 @@ export function MoneyForm({
             required
           />
         </div>
+        {sending && quote.data && (
+          <dl
+            className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 rounded-lg bg-muted/50 p-3 text-sm"
+            aria-live="polite"
+          >
+            <dt>Recipient gets</dt>
+            <dd>{formatBalance(quote.data.amountPaise)}</dd>
+            <dt>Processing fee</dt>
+            <dd>{formatBalance(quote.data.feePaise)}</dd>
+            <dt className="font-medium">Total debit</dt>
+            <dd className="font-medium">
+              {formatBalance(quote.data.totalPaise)}
+            </dd>
+          </dl>
+        )}
+        {sending && parsedAmount !== undefined && quote.isFetching && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Checking fee…
+          </p>
+        )}
+        {sending && quote.isError && (
+          <Button
+            variant="outline"
+            type="button"
+            onClick={() => void quote.refetch()}
+          >
+            Retry fee quote
+          </Button>
+        )}
+        {sending && insufficient && !error && !canReplay && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              Insufficient funds to cover the amount and fee.
+            </AlertDescription>
+          </Alert>
+        )}
         {!sending && (
           <p className="text-xs text-muted-foreground">
             Deposits use simulated funds.
@@ -104,7 +189,7 @@ export function MoneyForm({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <Button className="h-10" type="submit">
+        <Button className="h-10" type="submit" disabled={blocked}>
           {movement.isPending
             ? "Saving…"
             : sending

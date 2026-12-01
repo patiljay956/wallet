@@ -40,6 +40,7 @@ export function Wallet() {
     mutationFn: signOut,
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: ["accounts"] })
+      queryClient.removeQueries({ queryKey: ["transfer-quote"] })
       queryClient.setQueryData(sessionKey, null)
     },
   })
@@ -293,6 +294,7 @@ function Accounts({ user }: { user: User }) {
                 <TabsContent value="deposit">
                   <MoneyForm
                     accountId={selected.id}
+                    balancePaise={selected.balancePaise}
                     mode="deposit"
                     onSuccess={refresh}
                   />
@@ -300,6 +302,7 @@ function Accounts({ user }: { user: User }) {
                 <TabsContent value="transfer">
                   <MoneyForm
                     accountId={selected.id}
+                    balancePaise={selected.balancePaise}
                     mode="transfer"
                     onSuccess={refresh}
                   />
