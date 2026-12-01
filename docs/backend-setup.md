@@ -38,3 +38,5 @@ Winston writes rotating JSON logs to `LOGS_DIR` (default `./logs`).
 The `app`, `api`, `error`, and `security` streams share request IDs
 where applicable. Auth request bodies are omitted. Sensitive query fields
 are redacted. Retention defaults to 90 days.
+
+See the [wallet API](wallet-api.md) for endpoints and integration tests.
