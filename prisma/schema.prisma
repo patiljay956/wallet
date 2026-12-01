@@ -121,3 +121,38 @@ model WalletMutation {
   @@id([userId, key])
   @@map("wallet_mutations")
 }
+
+enum WalletFeeMode {
+  NONE
+  FIXED
+  PERCENTAGE
+}
+
+model WalletFeeSetting {
+  id    Int           @id
+  mode  WalletFeeMode @default(NONE)
+  value BigInt        @default(0)
+
+  @@map("wallet_fee_settings")
+}
+
+enum WalletTransactionKind {
+  DEPOSIT
+  TRANSFER
+}
+
+model WalletTransaction {
+  id            String                @id @default(uuid()) @db.Uuid
+  kind          WalletTransactionKind
+  actorId       String                @map("actor_id") @db.Uuid
+  fromAccountId String?               @map("from_account_id") @db.Uuid
+  toAccountId   String                @map("to_account_id") @db.Uuid
+  amountPaise   BigInt                @map("amount_paise")
+  feePaise      BigInt                @map("fee_paise")
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt, id])
+  @@index([fromAccountId])
+  @@index([toAccountId])
+  @@map("wallet_transactions")
+}
