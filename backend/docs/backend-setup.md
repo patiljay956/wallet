@@ -40,3 +40,16 @@ where applicable. Auth request bodies are omitted. Sensitive query fields
 are redacted. Retention defaults to 90 days.
 
 See the [wallet API](wallet-api.md) for endpoints and integration tests.
+
+## Use the linked Neon database
+
+Run `neon deploy` from the repository root to pull the linked branch's
+connection variables. From `backend/`, run `npm run db:deploy` before starting
+the API. The backend uses the pooled `DATABASE_URL` for requests. Prisma
+migrations use `DATABASE_URL_UNPOOLED` when available.
+
+The backend reads the root Neon env file when `DATABASE_URL` has not been
+exported explicitly. The local backend `.env` still supplies settings such
+as `JWT_SECRET`. For hosted deployments, set both database URLs as server
+environment variables. Run wallet integration tests only against a disposable
+database.

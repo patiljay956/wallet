@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "@neon/config": "^1.14.13",
+    "@neon/env": "^2.1.16"
+  },
+  "scripts": {
+    "build": "npm --prefix backend run build && npm --prefix frontend run build"
+  }
+}

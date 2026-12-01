@@ -12,7 +12,7 @@ RUN apt-get update -y \
 FROM base AS build
 # tsconfig.json must be present before `npm ci`: the postinstall
 # `prisma generate` reads it to choose `.js` import extensions.
-COPY package.json package-lock.json tsconfig.json prisma.config.ts ./
+COPY package.json package-lock.json tsconfig.json prisma.config.ts env.ts ./
 COPY prisma ./prisma
 RUN npm ci
 COPY src ./src
@@ -21,7 +21,7 @@ RUN npm run build
 # ---- Runtime: production deps + compiled output only ----
 FROM base AS runtime
 ENV NODE_ENV=production
-COPY package.json package-lock.json tsconfig.json prisma.config.ts ./
+COPY package.json package-lock.json tsconfig.json prisma.config.ts env.ts ./
 COPY prisma ./prisma
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
