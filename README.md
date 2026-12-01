@@ -1,21 +1,17 @@
-# Next.js template
+# Wallet frontend
 
-This is a Next.js template with shadcn/ui.
+Next.js App Router, shadcn/ui preset `b3ty6ZDu2U`, and TanStack Query.
 
-## Adding components
+1. Start PostgreSQL and the API from the sibling `backend` directory.
+2. In this directory, run `npm ci` and `npm run dev`.
+3. Open `http://localhost:3000`. Sign in or create a profile, then create a wallet account.
 
-To add components to your app, run the following command:
+Next.js forwards `/api/*` to `http://127.0.0.1:5000` by default. Set
+`BACKEND_URL` in `.env.local` if your API runs elsewhere. For HTTPS deployment,
+add the frontend origin to the backend's `CORS_ORIGIN` and keep secure refresh
+cookies enabled.
 
-```bash
-npx shadcn@latest add button
-```
+Deposit and transfer forms accept rupees. The API stores integer paise.
+Deposits are simulated. To transfer funds, paste the recipient's account ID.
 
-This will place the ui components in the `components` directory.
-
-## Using components
-
-To use the components in your app, import them as follows:
-
-```tsx
-import { Button } from "@/components/ui/button";
-```
+Run `npm run build`, `npm run typecheck`, and `npm run lint` to verify changes.
