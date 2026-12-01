@@ -1,0 +1,113 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  USER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  role         Role       @default(USER)
+  name         String     @db.VarChar(100)
+  username     String     @unique @db.VarChar(30)
+  email        String     @unique @db.VarChar(255)
+  passwordHash String     @map("password_hash")
+  status       UserStatus @default(ACTIVE)
+
+  lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz(6)
+
+  // Login lockout: every LOGIN_MAX_ATTEMPTS failures in a row lock the account,
+  // each time for longer. Reset by a successful login or a super admin.
+  failedLoginCount Int       @default(0) @map("failed_login_count")
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(6)
+  // Access tokens issued before this moment are rejected (password reset, logout everywhere).
+  tokensValidAfter DateTime? @map("tokens_valid_after") @db.Timestamptz(6)
+
+  refreshTokens RefreshToken[]
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([role])
+  @@index([status])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+// Static pages (About, Contact, Privacy...). Banners and ogImage are
+// /uploads/pages/... paths or external URLs.
+// A block below a page's hero. `key` tells the website which layout to use
+// (e.g. "story-intro", "faq"); `items` holds cards, slides, gallery images or FAQs.
+// Contact page details next to the form. A single row (id 1), edited in the CMS.
+// One-time codes that confirm the contact form's email address before a
+// message is saved. Rows older than a day are removed when new codes are sent.
+// Choices in the contact form's Category dropdown.
+// A message sent from the website's contact form.
+// One row per refresh token (stored as a SHA-256 hash). Each refresh replaces
+// the token; reusing a replaced token revokes its whole family (stolen token).
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique @map("token_hash") @db.VarChar(64)
+  familyId     String    @map("family_id") @db.Uuid
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  ip           String?   @db.VarChar(64)
+  userAgent    String?   @map("user_agent") @db.VarChar(500)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+// Website redirects. The website's server answers a request for fromPath
+// with statusCode and Location: toPath.
+// Manual changes to the generated sitemap.
+// Who changed what: one row per successful admin create, update, delete,
+// reorder, upload or unlock, and per login and logout. No foreign key, so a
+// row outlives the user it names.
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String?  @map("user_id") @db.Uuid
+  username    String?  @db.VarChar(100)
+  role        Role?
+  action      String   @db.VarChar(30)
+  entity      String   @db.VarChar(50)
+  entityId    String?  @map("entity_id") @db.VarChar(64)
+  entityLabel String?  @map("entity_label") @db.VarChar(255)
+  method      String   @db.VarChar(10)
+  path        String   @db.VarChar(500)
+  status      Int
+  changes     Json?
+  ip          String?  @db.VarChar(64)
+  userAgent   String?  @map("user_agent") @db.VarChar(500)
+  requestId   String?  @map("request_id") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+  @@index([userId])
+  @@map("audit_logs")
+}
