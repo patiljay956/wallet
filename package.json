@@ -48,5 +48,13 @@
     "@types/node": "^26.6.4",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.5"
+    },
+    "foreground-child": {
+      "cross-spawn": "7.1.2"
+    }
   }
 }
