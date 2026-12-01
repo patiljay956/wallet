@@ -36,6 +36,15 @@ export const createAccount = async (req: Request, res: Response) => {
     res.status(201).json(new ApiResponse(data, "Account created"));
 };
 
+export const listAccounts = async (req: Request, res: Response) => {
+    const accounts = await prisma.walletAccount.findMany({
+        where: { userId: req.user!.id },
+        orderBy: { id: "asc" },
+    });
+
+    res.json(new ApiResponse(accounts.map(accountResponse)));
+};
+
 export const getBalance = async (req: Request, res: Response) => {
     const { accountId } = accountParamsSchema.parse(req.params);
     const account = await prisma.walletAccount.findUnique({

@@ -7,6 +7,7 @@ token as `Authorization: Bearer <token>` on every wallet request.
 | Method | Path | JSON body |
 | --- | --- | --- |
 | POST | `/api/wallet/accounts` | `{}` |
+| GET | `/api/wallet/accounts` | None |
 | GET | `/api/wallet/accounts/:accountId` | None |
 | POST | `/api/wallet/accounts/:accountId/deposits` | `{"amountPaise":500}` |
 | POST | `/api/wallet/transfers` | `{"fromAccountId":"<uuid>","toAccountId":"<uuid>","amountPaise":175}` |

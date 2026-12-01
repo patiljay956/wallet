@@ -168,3 +168,16 @@ test("a fresh API process reads the committed balance and replays the same key",
 
     assert.deepEqual(JSON.parse(stdout), { balancePaise: "325", replay: original });
 });
+
+test("lists only the signed-in user's wallet accounts", async () => {
+    await createWalletPair(100);
+    const owned = await createWalletPair(250);
+
+    const { data } = await request("/accounts");
+
+    assert.deepEqual(data.map(({ id }) => id).sort(), [
+        owned.fromAccountId,
+        owned.toAccountId,
+    ].sort());
+    assert.equal(data.find(({ id }) => id === owned.fromAccountId).balancePaise, "250");
+});

@@ -3,12 +3,18 @@ import {
     createAccount,
     deposit,
     getBalance,
+    listAccounts,
     transfer,
 } from "../controllers/wallet.controller.js";
 
 const router = Router();
 
-router.route("/accounts").post(createAccount);
+router.use((_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+});
+
+router.route("/accounts").get(listAccounts).post(createAccount);
 router.route("/accounts/:accountId").get(getBalance);
 router.route("/accounts/:accountId/deposits").post(deposit);
 router.route("/transfers").post(transfer);
